@@ -2,7 +2,7 @@ import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { login, ensureVerified, buildAuthRedirectUrl, isInternalRedirect, refreshAuthState, onAuthChanged, resetAuthForTest } from '../src/auth';
 const g: any = globalThis, dec = (u: string) => decodeURIComponent(u.split('redirect=')[1]), fut = () => Date.now() + 3600000;
 let store: any;
-function stub(ok = true) {
+function makeWx(ok = true) {
   store = {};
   const w: any = { getStorageSync: (k: string) => store[k], setStorageSync: (k: string, v: any) => { store[k] = v; }, showModal: jest.fn((o: any) => o.success && o.success({})), navigateTo: jest.fn() };
   w.login = jest.fn((o: any) => o.success({ code: 'c1' }));
@@ -11,7 +11,7 @@ function stub(ok = true) {
 }
 const flush = async () => { for (let i = 0; i < 10; i += 1) await Promise.resolve(); };
 const set = (a: string, ms = 3600000) => { store.auth = { token: 't', expires_at: Date.now() + ms, auth_status: a }; };
-beforeEach(() => { resetAuthForTest(); jest.useRealTimers(); stub(); });
+beforeEach(() => { resetAuthForTest(); jest.useRealTimers(); makeWx(); });
 describe('AC1 单飞', () => {
   it('5 并发只调 wx.login 1 次', async () => {
     const w = g.wx, r = await Promise.all([login(), login(), login(), login(), login()]);
@@ -38,7 +38,7 @@ describe('AC3 跳转', () => {
 describe('AC4 重试', () => {
   it('失败后 3s、再 10s 各重试一次', async () => {
     jest.useFakeTimers({ legacyFakeTimers: true });
-    const w = stub(false), done = login().catch(() => 'err');
+    const w = makeWx(false), done = login().catch(() => 'err'); // 登录与刷新都用失败桩
     await flush(); expect(w.login).toHaveBeenCalledTimes(1);
     for (const [ms, n] of [[3000, 2], [10000, 3]] as [number, number][]) {
       jest.advanceTimersByTime(ms); await flush(); expect(w.login).toHaveBeenCalledTimes(n);
@@ -53,7 +53,7 @@ describe('AC5 提前续期', () => {
     expect(w.login).toHaveBeenCalledTimes(1); expect(store.auth.token).toBe('t1');
   });
   it('续期失败保留旧 token', async () => {
-    stub(false); set('verified', 590000);
+    makeWx(false); set('verified', 590000);
     expect((await login()).token).toBe('t');
   });
 });
