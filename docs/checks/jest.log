@@ -9,16 +9,16 @@ At line:1 char:1
     + FullyQualifiedErrorId : NativeCommandError
  
   AC1 单飞
-    √ AC1-1 5 并发只调 wx.login 1 次 (2 ms)
+    √ AC1-1 5 并发只调 wx.login 1 次 (4 ms)
   AC2 pending
-    √ AC2-1 false、不跳转、提示审核中 (1 ms)
+    √ AC2-1 false、不跳转、提示审核中 (2 ms)
   AC3 跳转
     √ AC3-1 解码后严格相等，非法回落首页 (1 ms)
   AC4 重试
-    √ AC4-1 失败后 3s、再 10s 各重试一次 (1 ms)
+    √ AC4-1 失败后 3s、再 10s 各重试一次 (3 ms)
   AC5 提前续期
-    √ AC5-1 剩余不足 10 分钟静默续期且只登录 1 次 (1 ms)
-    √ AC5-2 登录桩返回失败时保留旧 token
+    √ AC5-1 剩余不足 10 分钟静默续期且只登录 1 次
+    √ AC5-2 登录桩返回失败时保留旧 token (1 ms)
   AC6 广播
     √ AC6-1 登录成功与刷新各通知 1 次
     √ AC6-2 无监听器不抛错 (1 ms)
@@ -26,6 +26,6 @@ At line:1 char:1
 Test Suites: 1 passed, 1 total
 Tests:       8 passed, 8 total
 Snapshots:   0 total
-Time:        1.308 s
+Time:        1.464 s, estimated 2 s
 Ran all test suites.
 JEST_EXIT=0

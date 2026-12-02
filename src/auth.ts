@@ -11,7 +11,7 @@ let cool = 0;
 let timers: { t: any; rej: (e: any) => void }[] = [];
 let subs: ((s: AuthState) => void)[] = [];
 const pr = (fn: any) => new Promise<any>((ok, no) => fn(ok, no));
-const pick = (r: any): AuthState => ({ token: String(r && r.token ? r.token : ''), expires_at: Number(r && r.expires_at ? r.expires_at : 0), auth_status: String(r && r.auth_status ? r.auth_status : 'none'), enterprise_role: String(r && r.enterprise_role ? r.enterprise_role : '') });
+const pick = (r: any): AuthState => ({ token: String(r?.token ?? ''), expires_at: Number(r?.expires_at ?? 0), auth_status: String(r?.auth_status ?? 'none'), enterprise_role: String(r?.enterprise_role ?? '') });
 export const getAuth = (): AuthState => { if (st) return st; const c = W().getStorageSync(KEY); return c && c.token ? (st = c) : { ...DEF }; };
 export const onAuthChanged = (fn: (s: AuthState) => void): void => { subs.push(fn); };
 const stale = (a: AuthState): boolean => !!a.token && a.expires_at - Date.now() < PRE;
