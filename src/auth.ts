@@ -7,6 +7,7 @@ const DEF: AuthState = { token: '', expires_at: 0, auth_status: 'none', enterpri
 let st: AuthState | null = null;
 let fl: Promise<AuthState> | null = null;
 let drop = false;
+let cool = 0;
 let timers: { t: any; rej: (e: any) => void }[] = [];
 let subs: ((s: AuthState) => void)[] = [];
 const pr = (fn: any) => new Promise<any>((ok, no) => fn(ok, no));
@@ -18,7 +19,7 @@ const wait = (ms: number): Promise<void> => new Promise<void>((res, rej) => { co
 async function doLogin(): Promise<AuthState> {
   const code = await pr((ok: any, no: any) => W().login({ success: (r: any) => ok(r.code), fail: no }));
   const d = await pr((ok: any, no: any) => W().request({ url: '/api/mini/auth/login', method: 'POST', data: { code }, success: (r: any) => (r.statusCode < 300 ? ok(r.data) : no(new Error('http'))), fail: no }));
-  const s: AuthState = { ...DEF, ...d }; st = s; W().setStorageSync(KEY, s); return s;
+  const s: AuthState = { ...DEF, ...d }; st = s; W().setStorageSync(KEY, s); subs.forEach((fn) => fn(s)); return s;
 }
 async function chain(): Promise<AuthState> {
   let last: unknown = null;
@@ -47,7 +48,7 @@ export function isInternalRedirect(target: string): boolean {
 export function buildAuthRedirectUrl(redirect?: string): string { const c = redirect || currentPath(); return PAGE + '?redirect=' + encodeURIComponent(isInternalRedirect(c) ? c : HOME); }
 export async function ensureVerified(redirect?: string): Promise<boolean> {
   const a = getAuth();
-  if (stale(a)) { try { await single(); } catch { /* 续期失败保留旧 token */ } }
+  if (stale(a) && Date.now() >= cool) { try { await single(); } catch { cool = Date.now() + 60000; } }
   const b = getAuth();
   if (b.auth_status === 'verified') return true;
   const msg = b.auth_status === 'pending' ? '审核中，请耐心等待' : '仅认证会员开放';

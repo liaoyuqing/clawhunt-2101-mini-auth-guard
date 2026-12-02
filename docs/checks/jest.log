@@ -9,23 +9,23 @@ At line:1 char:1
     + FullyQualifiedErrorId : NativeCommandError
  
   AC1 单飞
-    √ 5 并发只调 wx.login 1 次 (2 ms)
+    √ 5 并发只调 wx.login 1 次 (3 ms)
   AC2 pending
     √ false、不跳转、提示审核中 (1 ms)
   AC3 跳转
     √ 解码后严格相等，非法回落首页 (1 ms)
   AC4 重试
-    √ 失败后 3s、再 10s 各重试一次 (1 ms)
+    √ 失败后 3s、再 10s 各重试一次 (2 ms)
   AC5 提前续期
     √ 剩余不足 10 分钟静默续期且只登录 1 次
     √ 续期失败保留旧 token
   AC6 广播
-    √ 状态变化后监听器收到 1 次并读到新状态
-    √ 无监听器不抛错 (1 ms)
+    √ 状态变化后监听器收到 1 次并读到新状态 (1 ms)
+    √ 无监听器不抛错
 
 Test Suites: 1 passed, 1 total
 Tests:       8 passed, 8 total
 Snapshots:   0 total
-Time:        1.367 s, estimated 2 s
+Time:        1.091 s, estimated 2 s
 Ran all test suites.
 JEST_EXIT=0
