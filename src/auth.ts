@@ -11,6 +11,7 @@ let cool = 0;
 let timers: { t: any; rej: (e: any) => void }[] = [];
 let subs: ((s: AuthState) => void)[] = [];
 const pr = (fn: any) => new Promise<any>((ok, no) => fn(ok, no));
+const pick = (r: any): AuthState => ({ token: String(r && r.token ? r.token : ''), expires_at: Number(r && r.expires_at ? r.expires_at : 0), auth_status: String(r && r.auth_status ? r.auth_status : 'none'), enterprise_role: String(r && r.enterprise_role ? r.enterprise_role : '') });
 export const getAuth = (): AuthState => { if (st) return st; const c = W().getStorageSync(KEY); return c && c.token ? (st = c) : { ...DEF }; };
 export const onAuthChanged = (fn: (s: AuthState) => void): void => { subs.push(fn); };
 const stale = (a: AuthState): boolean => !!a.token && a.expires_at - Date.now() < PRE;
@@ -19,7 +20,7 @@ const wait = (ms: number): Promise<void> => new Promise<void>((res, rej) => { co
 async function doLogin(): Promise<AuthState> {
   const code = await pr((ok: any, no: any) => W().login({ success: (r: any) => ok(r.code), fail: no }));
   const d = await pr((ok: any, no: any) => W().request({ url: '/api/mini/auth/login', method: 'POST', data: { code }, success: (r: any) => (r.statusCode < 300 ? ok(r.data) : no(new Error('http'))), fail: no }));
-  const s: AuthState = { ...DEF, ...d }; st = s; W().setStorageSync(KEY, s); subs.forEach((fn) => fn(s)); return s;
+  const s: AuthState = pick(d); st = s; W().setStorageSync(KEY, s); subs.forEach((fn) => fn(s)); return s;
 }
 async function chain(): Promise<AuthState> {
   let last: unknown = null;
