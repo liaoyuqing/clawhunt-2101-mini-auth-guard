@@ -1,4 +1,5 @@
 import {
+  ALLOWED_REDIRECT_PREFIXES,
   AUTH_PAGE_PATH,
   AUTH_STORAGE_KEY,
   DEFAULT_HOME_PAGE,
@@ -203,11 +204,18 @@ export function getCurrentPagePath(): string {
 
 const FALLBACK_PAGE = DEFAULT_HOME_PAGE;
 
+export function isInternalRedirect(target: string): boolean {
+  if (typeof target !== 'string' || target.length === 0) return false;
+  if (!target.startsWith('/')) return false;
+  if (target.startsWith('//')) return false;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(target)) return false;
+  if (target.includes('\\')) return false;
+  return ALLOWED_REDIRECT_PREFIXES.some((prefix) => target.startsWith(prefix));
+}
+
 export function buildAuthRedirectUrl(redirect?: string): string {
-  let target = redirect || getCurrentPagePath();
-  if (/^https?:/i.test(target)) {
-    target = FALLBACK_PAGE;
-  }
+  const candidate = redirect || getCurrentPagePath();
+  const target = isInternalRedirect(candidate) ? candidate : FALLBACK_PAGE;
   return AUTH_PAGE_PATH + '?redirect=' + encodeURIComponent(target);
 }
 

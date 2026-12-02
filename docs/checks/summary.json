@@ -1,8 +1,8 @@
 {
-  "testFiles": 4,
-  "passedTestFiles": 4,
-  "tests": 15,
-  "passedTests": 15,
+  "testFiles": 5,
+  "passedTestFiles": 5,
+  "tests": 22,
+  "passedTests": 22,
   "jestExit": 0,
   "typecheckExit": 0
 }

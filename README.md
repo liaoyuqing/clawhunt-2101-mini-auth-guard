@@ -29,7 +29,7 @@ npm run typecheck
 npm test
 ```
 
-预期输出：`Tests: 15 passed, 15 total`，`Test Suites: 4 passed, 4 total`，退出码 0。
+预期输出：`Tests: 22 passed, 22 total`，`Test Suites: 5 passed, 5 total`，退出码 0。
 
 - 一键跑全部检查并生成证据：
 
@@ -37,7 +37,7 @@ npm test
 npm run checks
 ```
 
-它会把真实结果写入 `docs/checks/typecheck.log`、`docs/checks/jest.log`、`docs/checks/jest-result.json`、`docs/checks/ac-states.log`、`docs/checks/summary.json`，并在控制台打印 `testFiles=<n> tests=<n> jestExit=<n> typecheckExit=<n>`。
+它会把真实结果写入 `docs/checks/typecheck.log`、`docs/checks/jest.log`、`docs/checks/jest-result.json`、`docs/checks/ac-states.log`、`docs/checks/summary.json`，并在控制台打印 `testFiles=5 tests=22 jestExit=0 typecheckExit=0`。
 
 ### 与外部系统的对接点（当前用 mock）
 
@@ -74,6 +74,7 @@ __tests__/
   ac2-pending-no-redirect.test.ts
   ac3-redirect-encode.test.ts
   ac4-retry-schedule.test.ts
+  ac5-redirect-whitelist.test.ts
   helpers/wxMock.ts
 scripts/run-checks.mjs
 docs/checks/                # 现算证据（日志 + 机读 JSON）
@@ -159,7 +160,14 @@ async function onTapDownload() {
 
 `unverified`/`none` 分支会弹出「该功能仅对认证会员开放」，确认后 `wx.navigateTo({ url: '/pkg-member/auth/index?redirect=<编码后的当前页路径>' })`。当前页路径由 `getCurrentPages()` 最后一页的 `route + options` 拼成，整段用 `encodeURIComponent` 编码，认证页解码后回填。
 
-防开放重定向：若传入或取到的 redirect 以 `http`/`https` 开头（外链），一律拒绝并回落到默认首页 `/pages/index/index`，不把用户带到外部站点。
+防开放重定向（白名单式判定）：`src/services/auth.ts` 导出的 `isInternalRedirect(target)` 采用白名单，只有同时满足以下全部条件才算合法内部路径，否则一律回落到默认首页 `/pages/index/index`：
+
+- 必须以单个 `/` 开头，且不能以 `//` 开头（挡掉协议相对地址，如 `//evil.example`）；
+- 不含协议前缀（用 `^[a-zA-Z][a-zA-Z0-9+.-]*:` 正则挡掉 `https:`、`javascript:`、`data:` 等）；
+- 不含反斜杠 `\`（挡掉 `\\evil` 之类的变体）；
+- 必须命中允许的页面前缀白名单（定义在 `src/config.ts` 的 `ALLOWED_REDIRECT_PREFIXES`）。
+
+允许前缀清单（`src/config.ts`）：`/pages/`、`/pkg-member/`。`buildAuthRedirectUrl` 与 `ensureVerified` 都走同一个 `isInternalRedirect` 判定，不另开分支。这套规则由 `__tests__/ac5-redirect-whitelist.test.ts` 覆盖：`https://`、`//`、`javascript:`、`/other/` 四种输入均回落默认首页，合法的 `/pages/resource/index?rt=have&rc=cat01` 保留并正确编码。
 
 ## 6. 四条验收标准的逐条复现步骤
 
@@ -209,20 +217,29 @@ npx jest __tests__/ac3-redirect-encode.test.ts --runInBand
 npx jest __tests__/ac4-retry-schedule.test.ts --runInBand
 ```
 
+### 附加安全用例：AC5 redirect 白名单
+
+四条正式验收之外的补充用例，专门验证防开放重定向白名单（对应正文「redirect 白名单」要求）。
+
+- 入口/输入：`__tests__/ac5-redirect-whitelist.test.ts`。
+- 操作：分别把 `https://evil.example/steal`、`//evil.example/steal`、`javascript:alert(1)`、`/other/secret`、`/pages\\evil` 交给 `buildAuthRedirectUrl`，把 `/pages/resource/index?rt=have&rc=cat01` 交给合法路径断言。
+- 预期结果：前五种输入全部回落 `/pages/index/index`；合法的 `/pages/resource/index?rt=have&rc=cat01` 被保留并编码为 `redirect=%2Fpages%2Fresource%2Findex%3Frt%3Dhave%26rc%3Dcat01`。共 7 条用例。
+- 证据文件：`__tests__/ac5-redirect-whitelist.test.ts`（7 条用例）、`docs/checks/jest.log`。
+
 ### 一键全量复跑
 
 ```bash
 npm run checks
 ```
 
-最后一行会打印 `testFiles=4 tests=15 jestExit=0 typecheckExit=0`。
+最后一行会打印 `testFiles=5 tests=22 jestExit=0 typecheckExit=0`。
 
 ## 7. 实测数字
 
 由 `scripts/run-checks.mjs` 现算，证据落盘：
 
-- 测试文件数：4
-- 用例数：15（AC1 3 条 / AC2 3 条 / AC3 4 条 / AC4 5 条）
+- 测试文件数：5
+- 用例数：22（AC1 3 条 / AC2 3 条 / AC3 4 条 / AC4 5 条 / AC5 7 条）
 - `jest` 退出码：0
 - `tsc --noEmit` 退出码：0
 - 证据文件：`docs/checks/jest.log`、`docs/checks/typecheck.log`、`docs/checks/jest-result.json`、`docs/checks/ac-states.log`、`docs/checks/summary.json`

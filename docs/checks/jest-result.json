@@ -1,12 +1,46 @@
 {
   "success": true,
-  "numTotalTestSuites": 4,
-  "numPassedTestSuites": 4,
+  "numTotalTestSuites": 5,
+  "numPassedTestSuites": 5,
   "numFailedTestSuites": 0,
-  "numTotalTests": 15,
-  "numPassedTests": 15,
+  "numTotalTests": 22,
+  "numPassedTests": 22,
   "numFailedTests": 0,
   "suites": [
+    {
+      "file": "ac5-redirect-whitelist.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "title": "https:// external link is rejected and falls back to default home",
+          "status": "passed"
+        },
+        {
+          "title": "protocol-relative // link is rejected",
+          "status": "passed"
+        },
+        {
+          "title": "javascript: pseudo-protocol is rejected",
+          "status": "passed"
+        },
+        {
+          "title": "path outside whitelisted prefixes is rejected",
+          "status": "passed"
+        },
+        {
+          "title": "whitelisted internal path is preserved and encoded",
+          "status": "passed"
+        },
+        {
+          "title": "backslash path is rejected",
+          "status": "passed"
+        },
+        {
+          "title": "ensureVerified uses the same whitelist for unverified users",
+          "status": "passed"
+        }
+      ]
+    },
     {
       "file": "ac4-retry-schedule.test.ts",
       "status": "passed",
@@ -34,19 +68,23 @@
       ]
     },
     {
-      "file": "ac2-pending-no-redirect.test.ts",
+      "file": "ac3-redirect-encode.test.ts",
       "status": "passed",
       "tests": [
         {
-          "title": "pending shows reviewing hint and never navigates",
+          "title": "current page with query is encoded into redirect",
           "status": "passed"
         },
         {
-          "title": "confirming the pending modal still does not navigate",
+          "title": "page without query yields a path without a question mark",
           "status": "passed"
         },
         {
-          "title": "missing auth_status is treated as none and enters the auth flow",
+          "title": "external link redirect is rejected and falls back to the default home",
+          "status": "passed"
+        },
+        {
+          "title": "chinese path segments encode and decode losslessly",
           "status": "passed"
         }
       ]
@@ -70,23 +108,19 @@
       ]
     },
     {
-      "file": "ac3-redirect-encode.test.ts",
+      "file": "ac2-pending-no-redirect.test.ts",
       "status": "passed",
       "tests": [
         {
-          "title": "current page with query is encoded into redirect",
+          "title": "pending shows reviewing hint and never navigates",
           "status": "passed"
         },
         {
-          "title": "page without query yields a path without a question mark",
+          "title": "confirming the pending modal still does not navigate",
           "status": "passed"
         },
         {
-          "title": "external link redirect is rejected and falls back to the default home",
-          "status": "passed"
-        },
-        {
-          "title": "chinese path segments encode and decode losslessly",
+          "title": "missing auth_status is treated as none and enters the auth flow",
           "status": "passed"
         }
       ]

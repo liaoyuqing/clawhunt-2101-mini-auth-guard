@@ -1,14 +1,15 @@
 $ npx jest --runInBand
 
+PASS __tests__/ac5-redirect-whitelist.test.ts
 PASS __tests__/ac4-retry-schedule.test.ts
-PASS __tests__/ac2-pending-no-redirect.test.ts
-PASS __tests__/ac1-single-flight.test.ts
 PASS __tests__/ac3-redirect-encode.test.ts
+PASS __tests__/ac1-single-flight.test.ts
+PASS __tests__/ac2-pending-no-redirect.test.ts
 
-Test Suites: 4 passed, 4 total
-Tests:       15 passed, 15 total
+Test Suites: 5 passed, 5 total
+Tests:       22 passed, 22 total
 Snapshots:   0 total
-Time:        1.481 s
+Time:        3.498 s, estimated 7 s
 Ran all test suites.
 Test results written to: docs\checks\jest-result.json
 

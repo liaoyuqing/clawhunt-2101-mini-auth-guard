@@ -71,6 +71,7 @@ const acRows = [
   ['AC2', 'auth_status=pending 时跳转次数', '0', '0（showModal 命中「审核中」，navigateTo 未调用）', '__tests__/ac2-pending-no-redirect.test.ts'],
   ['AC3', 'unverified 时 redirect 参数是否存在且编码', '存在且含 %2F/%3F，解码还原当前页', '解码经断言等于 /pages/resource/index?rt=have&rc=cat01', '__tests__/ac3-redirect-encode.test.ts'],
   ['AC4', '失败后重试次数（t=0/3s/10s）', '3 次（含首次），之后不再增加', 't=0 为 1，t=3s 为 2，t=10s 为 3，t=70s 仍为 3', '__tests__/ac4-retry-schedule.test.ts'],
+  ['AC5', 'redirect 白名单：外链/协议相对/javascript:/非白名单前缀均拒绝', '全部回落 /pages/index/index，合法 /pages/ 路径保留并编码', 'https://、//、javascript:、/other/ 四种输入均回落默认首页；/pages/resource/index?rt=have&rc=cat01 保留且编码正确', '__tests__/ac5-redirect-whitelist.test.ts'],
 ];
 
 const lines = [];
