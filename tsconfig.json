@@ -1,16 +1,12 @@
 {
   "compilerOptions": {
     "target": "ES2019",
-    "module": "CommonJS",
-    "moduleResolution": "Node",
-    "lib": ["ES2019"],
+    "module": "commonjs",
     "strict": true,
     "esModuleInterop": true,
-    "forceConsistentCasingInFileNames": true,
+    "types": ["jest"],
     "skipLibCheck": true,
-    "resolveJsonModule": true,
-    "types": ["jest", "node"],
-    "outDir": "dist"
+    "noEmit": true
   },
-  "include": ["src/**/*.ts", "__tests__/**/*.ts"]
+  "include": ["src", "__tests__"]
 }

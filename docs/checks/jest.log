@@ -1,16 +1,26 @@
-$ npx jest --runInBand
+﻿### npm install --no-audit --no-fund
+up to date in 1s
+EXIT=0
 
-PASS __tests__/ac5-redirect-whitelist.test.ts
-PASS __tests__/ac4-retry-schedule.test.ts
-PASS __tests__/ac3-redirect-encode.test.ts
-PASS __tests__/ac1-single-flight.test.ts
-PASS __tests__/ac2-pending-no-redirect.test.ts
+### npx tsc --noEmit
+(无输出, 类型检查通过)
+EXIT=0
 
-Test Suites: 5 passed, 5 total
-Tests:       22 passed, 22 total
+### npx jest --runInBand
+PASS __tests__/auth.test.ts
+  AC1 单飞
+    √ 5 并发 login 只调 wx.login 1 次 (8 ms)
+  AC2 pending
+    √ false、不跳转、提示审核中 (4 ms)
+  AC3 unverified 跳转
+    √ redirect 解码后严格相等 (2 ms)
+    √ 非法 redirect 回落首页，合法保留 (2 ms)
+  AC4 重试
+    √ 失败后 3s、再 10s 各重试一次 (8 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       5 passed, 5 total
 Snapshots:   0 total
-Time:        3.498 s, estimated 7 s
+Time:        2.073 s
 Ran all test suites.
-Test results written to: docs\checks\jest-result.json
-
-EXIT 0
+EXIT=0
