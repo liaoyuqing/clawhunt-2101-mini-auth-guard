@@ -1,34 +1,38 @@
-import { ALLOWED_REDIRECT_PREFIXES, DEFAULT_HOME_PAGE, RETRY_DELAYS } from './config';
+import { ALLOWED_REDIRECT_PREFIXES as P, DEFAULT_HOME_PAGE as HOME, RETRY_DELAYS as R, PRE_EXPIRE_MS as PRE } from './config';
 declare const wx: any, getCurrentPages: any;
-const PAGE = '/pkg-member/auth/index', KEY = 'auth', DEF: any = { token: '', expires_at: 0, auth_status: 'none', enterprise_role: '' };
-let state: any = null, flight: Promise<any> | null = null, cancelled = false;
-let pend: Array<{ t: any; reject: (e: Error) => void }> = [];
-const pr = (fn: (ok: (v: any) => void, no: (e: any) => void) => void) => new Promise<any>((ok: any, no: any) => fn(ok, no));
-export function getAuth(): any { if (state) return state; const c = wx.getStorageSync(KEY); return c && c.token ? (state = c) : { ...DEF }; }
-
-export function stopRetryTimers(): void { cancelled = true; pend.forEach((x) => { clearTimeout(x.t); x.reject(new Error('cancelled')); }); pend = []; }
-async function doLogin(): Promise<any> {
-  const code = await pr((ok, no) => wx.login({ success: (r: any) => ok(r.code), fail: no }));
-  const d = await pr((ok, no) => wx.request({ url: '/api/mini/auth/login', method: 'POST', data: { code }, success: (r: any) => (r.statusCode < 300 ? ok(r.data) : no(new Error('http'))), fail: no }));
-  state = { ...DEF, ...d }; wx.setStorageSync(KEY, state); return state;
+export interface AuthState { token: string; expires_at: number; auth_status: string; enterprise_role: string }
+const PAGE = '/pkg-member/auth/index', KEY = 'auth';
+const DEF: AuthState = { token: '', expires_at: 0, auth_status: 'none', enterprise_role: '' };
+let st: AuthState | null = null;
+let fl: Promise<AuthState> | null = null;
+let drop = false;
+let timers: { t: any; rej: (e: any) => void }[] = [];
+let subs: ((s: AuthState) => void)[] = [];
+const pr = (fn: any) => new Promise<any>((ok, no) => fn(ok, no));
+export const getAuth = (): AuthState => { if (st) return st; const c = wx.getStorageSync(KEY); return c && c.token ? (st = c) : { ...DEF }; };
+export const onAuthChanged = (fn: (s: AuthState) => void): void => { subs.push(fn); };
+const stale = (a: AuthState): boolean => !!a.token && a.expires_at - Date.now() < PRE;
+export const cancelLogin = (): void => { drop = true; timers.forEach((x) => { clearTimeout(x.t); x.rej(new Error('cancelled')); }); timers = []; };
+const wait = (ms: number): Promise<void> => new Promise<void>((res, rej) => { const t = setTimeout(() => { timers = timers.filter((x) => x.t !== t); res(); }, ms); timers.push({ t, rej }); });
+async function doLogin(): Promise<AuthState> {
+  const code = await pr((ok: any, no: any) => wx.login({ success: (r: any) => ok(r.code), fail: no }));
+  const d = await pr((ok: any, no: any) => wx.request({ url: '/api/mini/auth/login', method: 'POST', data: { code }, success: (r: any) => (r.statusCode < 300 ? ok(r.data) : no(new Error('http'))), fail: no }));
+  const s: AuthState = { ...DEF, ...d }; st = s; wx.setStorageSync(KEY, s); return s;
 }
-async function chain(): Promise<any> {
+async function chain(): Promise<AuthState> {
   let last: unknown = null;
-  for (let i = 0; i <= RETRY_DELAYS.length; i += 1) {
-    try { const s = await doLogin(); cancelled = false; return s; }
-    catch (e) { last = e; if (cancelled) break; if (i < RETRY_DELAYS.length) await wait(RETRY_DELAYS[i]); if (cancelled) break; }
+  for (let i = 0; i <= R.length; i += 1) {
+    try { const s = await doLogin(); drop = false; return s; }
+    catch (e) { last = e; if (drop) break; if (i < R.length) await wait(R[i]); if (drop) break; }
   }
   throw last;
 }
-function wait(ms: number): Promise<void> {
-  return new Promise<void>((res, rej) => { const t = setTimeout(() => { pend = pend.filter((x) => x.t !== t); res(); }, ms); pend.push({ t, reject: rej }); });
-}
-function single(): Promise<any> { if (flight) return flight; cancelled = false; flight = chain().finally(() => { flight = null; }); return flight; }
-export function login(): Promise<any> { const c = getAuth(); return c.token ? Promise.resolve(c) : single(); }
-export function relogin(): Promise<any> { return single(); }
+const single = (): Promise<AuthState> => { if (fl) return fl; drop = false; fl = chain().finally(() => { fl = null; }); return fl; };
+export function login(): Promise<AuthState> { const c = getAuth(); if (c.token) { if (stale(c)) single().catch(() => undefined); return Promise.resolve(c); } return single(); }
+export async function refreshAuthState(): Promise<AuthState> { st = null; const s = getAuth(); subs.forEach((fn) => fn(s)); return s; }
 function currentPath(): string {
   const ps = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
-  if (!ps.length) return DEFAULT_HOME_PAGE;
+  if (!ps.length) return HOME;
   const p = ps[ps.length - 1], q = p.options || {}, ks = Object.keys(q);
   return '/' + (p.route || '') + (ks.length ? '?' + ks.map((k) => k + '=' + q[k]).join('&') : '');
 }
@@ -37,15 +41,17 @@ export function isInternalRedirect(target: string): boolean {
   if (!target.startsWith('/') || target.startsWith('//')) return false;
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(target)) return false;
   if (target.includes('\\')) return false;
-  return ALLOWED_REDIRECT_PREFIXES.some((x) => target.startsWith(x));
+  return P.some((x) => target.startsWith(x));
 }
-export function buildAuthRedirectUrl(redirect?: string): string { const c = redirect || currentPath(); return PAGE + '?redirect=' + encodeURIComponent(isInternalRedirect(c) ? c : DEFAULT_HOME_PAGE); }
+export function buildAuthRedirectUrl(redirect?: string): string { const c = redirect || currentPath(); return PAGE + '?redirect=' + encodeURIComponent(isInternalRedirect(c) ? c : HOME); }
 export async function ensureVerified(redirect?: string): Promise<boolean> {
   const a = getAuth();
-  if (a.auth_status === 'verified') return true;
-  const msg = a.auth_status === 'pending' ? '审核中，请耐心等待' : '仅认证会员开放';
-  await pr((ok) => wx.showModal({ title: '提示', content: msg, showCancel: false, success: () => ok(0), fail: () => ok(0) }));
-  if (a.auth_status !== 'pending') wx.navigateTo({ url: buildAuthRedirectUrl(redirect) });
+  if (stale(a)) { try { await single(); } catch { /* 续期失败保留旧 token */ } }
+  const b = getAuth();
+  if (b.auth_status === 'verified') return true;
+  const msg = b.auth_status === 'pending' ? '审核中，请耐心等待' : '仅认证会员开放';
+  await pr((ok: any) => wx.showModal({ title: '提示', content: msg, showCancel: false, success: () => ok(0), fail: () => ok(0) }));
+  if (b.auth_status !== 'pending') wx.navigateTo({ url: buildAuthRedirectUrl(redirect) });
   return false;
 }
-export function resetAuthForTest(): void { state = null; flight = null; cancelled = false; pend = []; }
+export function resetAuthForTest(): void { cancelLogin(); st = null; fl = null; subs = []; }
