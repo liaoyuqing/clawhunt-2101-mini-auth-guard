@@ -1,0 +1,95 @@
+{
+  "success": true,
+  "numTotalTestSuites": 4,
+  "numPassedTestSuites": 4,
+  "numFailedTestSuites": 0,
+  "numTotalTests": 15,
+  "numPassedTests": 15,
+  "numFailedTests": 0,
+  "suites": [
+    {
+      "file": "ac4-retry-schedule.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "title": "retries once at 3s and once at 10s with a fixed sequence",
+          "status": "passed"
+        },
+        {
+          "title": "stops retrying as soon as one attempt succeeds",
+          "status": "passed"
+        },
+        {
+          "title": "stopRetryTimers clears pending retry timers",
+          "status": "passed"
+        },
+        {
+          "title": "relogin during a pending retry reuses the in-flight promise",
+          "status": "passed"
+        },
+        {
+          "title": "after retries are exhausted a fresh login starts a new chain",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "ac2-pending-no-redirect.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "title": "pending shows reviewing hint and never navigates",
+          "status": "passed"
+        },
+        {
+          "title": "confirming the pending modal still does not navigate",
+          "status": "passed"
+        },
+        {
+          "title": "missing auth_status is treated as none and enters the auth flow",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "ac1-single-flight.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "title": "5 concurrent login() calls hit wx.login exactly once and share one result",
+          "status": "passed"
+        },
+        {
+          "title": "loginPromise is cleared in finally so relogin starts a fresh login",
+          "status": "passed"
+        },
+        {
+          "title": "a failing first login rejects every caller with the same error",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "ac3-redirect-encode.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "title": "current page with query is encoded into redirect",
+          "status": "passed"
+        },
+        {
+          "title": "page without query yields a path without a question mark",
+          "status": "passed"
+        },
+        {
+          "title": "external link redirect is rejected and falls back to the default home",
+          "status": "passed"
+        },
+        {
+          "title": "chinese path segments encode and decode losslessly",
+          "status": "passed"
+        }
+      ]
+    }
+  ]
+}

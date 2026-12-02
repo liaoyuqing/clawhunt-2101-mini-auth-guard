@@ -1,0 +1,15 @@
+$ npx jest --runInBand
+
+PASS __tests__/ac4-retry-schedule.test.ts
+PASS __tests__/ac2-pending-no-redirect.test.ts
+PASS __tests__/ac1-single-flight.test.ts
+PASS __tests__/ac3-redirect-encode.test.ts
+
+Test Suites: 4 passed, 4 total
+Tests:       15 passed, 15 total
+Snapshots:   0 total
+Time:        1.481 s
+Ran all test suites.
+Test results written to: docs\checks\jest-result.json
+
+EXIT 0
