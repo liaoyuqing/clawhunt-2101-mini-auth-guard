@@ -1,5 +1,5 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
-import { login, relogin, ensureFresh, ensureVerified, refreshAuthState, subscribeAuth, buildAuthRedirectUrl, isInternalRedirect, resetAuthForTest, appOnLaunch } from '../services/auth';
+import { login, relogin, ensureFresh, ensureVerified, refreshAuthState, subscribeAuth, buildAuthRedirectUrl, isInternalRedirect, resetAuthForTest, appOnLaunch, getAuth } from '../services/auth';
 import { LOGIN_API, REFRESH_API } from '../src/config';
 import { authStore } from '../store/auth';
 const g: any = globalThis, dec = (u: string) => decodeURIComponent(u.split('redirect=')[1]), future = () => Date.now() + 3600000;
@@ -201,6 +201,29 @@ describe('AC6/D refreshAuthState 重新拉取', () => {
     expect(seen).toBe('verified');
     expect(store.auth.auth_status).toBe('verified');
     expect(authStore.auth.auth_status).toBe('verified');
+  });
+});
+describe('缓存 TTL', () => {
+  it('预置过期缓存：读取后删除存储、返回 unauthenticated、不发请求', () => {
+    const wx = g.wx;
+    seed({ token: 'old', expires_at: Date.now() - 1000, auth_status: 'verified', enterprise_role: 'admin' });
+    const s = getAuth();
+    expect(s.auth_status).toBe('unauthenticated');
+    expect(s.token).toBe('');
+    expect(store.auth).toBeUndefined();
+    expect(authStore.auth.auth_status).toBe('unauthenticated');
+    expect(wx.login).toHaveBeenCalledTimes(0);
+    expect(wx.request).toHaveBeenCalledTimes(0);
+  });
+  it('未过期缓存仍正常复用，不删除、不发请求', () => {
+    const wx = g.wx;
+    const cached = { token: 'old', expires_at: future(), auth_status: 'verified', enterprise_role: 'admin' };
+    seed(cached);
+    const s = getAuth();
+    expect(s).toBe(cached);
+    expect(store.auth).toBe(cached);
+    expect(wx.login).toHaveBeenCalledTimes(0);
+    expect(wx.request).toHaveBeenCalledTimes(0);
   });
 });
 describe('appOnLaunch 日志脱敏', () => {

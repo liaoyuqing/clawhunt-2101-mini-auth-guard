@@ -10,7 +10,7 @@ let listeners: ((s: AuthState) => void)[] = [];
 let renewFlight: Promise<AuthState> | null = null;
 const pr = (fn: (ok: (v: any) => void, no: (e: any) => void) => void) => new Promise<any>((ok: any, no: any) => fn(ok, no));
 function commit(s: AuthState): AuthState { state = s; writeAuth(s); wx.setStorageSync(AUTH_KEY, s); return s; }
-export function getAuth(): AuthState { if (state) return state; const c = wx.getStorageSync(AUTH_KEY); return c && c.token ? (state = c) : { ...EMPTY }; }
+export function getAuth(): AuthState { return readAuth(); }
 export function subscribeAuth(fn: (s: AuthState) => void): void { listeners.push(fn); }
 export function broadcastAuth(): void { const s = getAuth(); listeners.forEach((fn) => fn(s)); }
 const needsRenew = (a: AuthState): boolean => !!a.token && a.expires_at - Date.now() < PRE_EXPIRE_MS;
@@ -105,3 +105,16 @@ function errorCode(e: unknown): string {
 }
 export function appOnLaunch(): void { login().catch((e) => console.warn('[auth] guest login failed', errorCode(e))); }
 export function resetAuthForTest(): void { cancelLogin(); state = null; flight = null; flightDone = true; renewFlight = null; listeners = []; writeAuth({ ...EMPTY }); }
+function readAuth(): AuthState {
+  if (state) return state;
+  const c = wx.getStorageSync(AUTH_KEY);
+  if (!c || !c.token) return { ...EMPTY };
+  if (!(c.expires_at > Date.now())) {
+    state = null;
+    writeAuth({ ...EMPTY });
+    wx.removeStorageSync(AUTH_KEY);
+    return { ...EMPTY };
+  }
+  state = c;
+  return c;
+}
