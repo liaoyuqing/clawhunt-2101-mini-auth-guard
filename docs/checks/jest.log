@@ -1,50 +1,41 @@
-﻿### clean-env: 全新 clone（无 node_modules，无 lockfile）
-### clean-env: npm install --no-audit --no-fund
-added 280 packages in 18s
-EXIT=0
-
-### clean-env: npx tsc --noEmit
-(无输出, 类型检查通过)
-EXIT=0
-
-### clean-env: npx jest --runInBand --verbose
-PASS __tests__/auth.test.ts
-  AC1 单飞
-    √ 5 并发 login 只调 wx.login 1 次 (7 ms)
-  AC2 pending 守卫生成
-    √ 返回 false、不跳转、文案「认证审核中，请耐心等待」 (3 ms)
-  AC3 unverified 跳转与文案
-    √ 确认后跳转，redirect 解码严格相等，文案「该功能仅对认证会员开放」 (1 ms)
-    √ 点取消不跳转
-    √ 弹窗失败不跳转
-    √ 外部传入含 ? 的 redirect 回落首页（防二次 query 注入）
-    √ 外部传入外链 redirect 回落首页
-    √ 外部传入合法内部路径则保留并编码
-    √ 非法 redirect 回落首页 (1 ms)
-  AC4 重试 3s/10s
-    √ 失败后 3s、再 10s 各重试一次 (3 ms)
-  AC5/A/B/C relogin 与过期令牌
-    √ 401 后 relogin 拿到新令牌 (1 ms)
-    √ 并发 relogin 只登录一次 (1 ms)
-    √ 首个登录完成后同宏任务内再登录 wx.login 仍 1 次（窗口已关闭） (17 ms)
-    √ 令牌已过期时 login() 不返回旧令牌 (1 ms)
-    √ 剩余不足 10 分钟时 ensureFresh 等到续期完成返回新令牌 (3 ms)
-  AC6/D refreshAuthState 重新拉取
-    √ 服务端 pending→verified 后订阅者收到 verified
-
 PASS __tests__/request.test.ts
   请求层 401 与提前续期
-    √ 401 后 relogin 拿到新令牌并以新令牌重放一次 (3 ms)
-    √ 两个请求同时收到 401 时只登录一次 (3 ms)
-    √ 续期失败时保留旧令牌，本次请求按旧状态发出 (2 ms)
+    √ 401 后 relogin 拿到新令牌并以新令牌重放一次 (11 ms)
+    √ 两个请求同时收到 401 时只登录一次 (1 ms)
+    √ 续期失败时保留旧令牌，本次请求按旧状态发出 (3 ms)
+
+PASS __tests__/auth.test.ts
+  AC1 单飞
+    √ 5 并发 login 只调 wx.login 1 次 (2 ms)
+    √ 5 并发共享同一 Promise，宏任务让清理窗口过去后仍同一对象且不重复登录 (12 ms)
+    √ 清理定时器不会提前清掉仍在飞行的 flight（挂起 wx.login 时 advanceTimers 仍 1 次） (1 ms)
+  AC2 pending 守卫生成
+    √ 返回 false、不跳转、文案「认证审核中，请耐心等待」 (2 ms)
+  AC3 unverified 跳转与文案
+    √ 确认后跳转，redirect 解码严格相等，文案「该功能仅对认证会员开放」 (1 ms)
+    √ 点取消不跳转 (1 ms)
+    √ 取消后 ensureVerified() 返回 false 且受保护动作不执行 (1 ms)
+    √ 弹窗失败不跳转 (1 ms)
+    √ 弹窗失败后 ensureVerified() 返回 false 且受保护动作不执行 (1 ms)
+    √ 外部传入含 ? 的 redirect 回落首页（防二次 query 注入） (1 ms)
+    √ 外部传入外链 redirect 回落首页
+    √ 外部传入合法内部路径则保留并编码
+    √ 非法 redirect 回落首页
+  AC4 重试 3s/10s
+    √ 失败后 3s、再 10s 各重试一次 (1 ms)
+  AC5/A/B/C relogin 与过期令牌
+    √ 401 后 relogin 拿到新令牌
+    √ 并发 relogin 只登录一次
+    √ 首个登录完成后同宏任务内再登录 wx.login 仍 1 次（窗口已关闭） (6 ms)
+    √ 令牌已过期时 login() 不返回旧令牌
+    √ 剩余不足 10 分钟时 ensureFresh 等到续期完成返回新令牌
+  AC6/D refreshAuthState 重新拉取
+    √ 服务端 pending→verified 后订阅者收到 verified (2 ms)
+  appOnLaunch 日志脱敏
+    √ 登录失败只输出字符串错误码，不打印原始错误对象或 token (3 ms)
 
 Test Suites: 2 passed, 2 total
-Tests:       19 passed, 19 total
+Tests:       24 passed, 24 total
 Snapshots:   0 total
-Time:        4.179 s, estimated 7 s
+Time:        1.738 s, estimated 3 s
 Ran all test suites.
-EXIT=0
-
-### clean-env: 测试时代码提交（其后仅本日志文件更新）
-3a7aaa5
-

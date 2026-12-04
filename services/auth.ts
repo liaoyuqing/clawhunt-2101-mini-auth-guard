@@ -1,6 +1,5 @@
 import { ALLOWED_REDIRECT_PREFIXES, DEFAULT_HOME_PAGE, RETRY_DELAYS, PRE_EXPIRE_MS, AUTH_PAGE, LOGIN_API, REFRESH_API } from '../src/config';
 import { AuthState, AUTH_KEY, EMPTY, authStore, writeAuth } from '../store/auth';
-import { mask } from '../utils/logger';
 declare const wx: any, getCurrentPages: any, console: any;
 let state: AuthState | null = null;
 let flight: Promise<AuthState> | null = null;
@@ -86,5 +85,9 @@ export async function ensureVerified(redirect?: string): Promise<boolean> {
   if (go) wx.navigateTo({ url: buildAuthRedirectUrl(redirect) });
   return false;
 }
-export function appOnLaunch(): void { login().catch((e) => console.warn('[auth] guest', mask(e))); }
+function errorCode(e: unknown): string {
+  const c = e && typeof e === 'object' ? (e as any).code : '';
+  return typeof c === 'string' && c.length > 0 ? c.slice(0, 32) : 'unknown';
+}
+export function appOnLaunch(): void { login().catch((e) => console.warn('[auth] guest login failed', errorCode(e))); }
 export function resetAuthForTest(): void { cancelLogin(); state = null; flight = null; flightDone = true; listeners = []; writeAuth({ ...EMPTY }); }

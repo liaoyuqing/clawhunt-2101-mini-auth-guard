@@ -1,5 +1,5 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
-import { login, relogin, ensureFresh, ensureVerified, refreshAuthState, subscribeAuth, buildAuthRedirectUrl, isInternalRedirect, resetAuthForTest } from '../services/auth';
+import { login, relogin, ensureFresh, ensureVerified, refreshAuthState, subscribeAuth, buildAuthRedirectUrl, isInternalRedirect, resetAuthForTest, appOnLaunch } from '../services/auth';
 import { LOGIN_API, REFRESH_API } from '../src/config';
 import { authStore } from '../store/auth';
 const g: any = globalThis, dec = (u: string) => decodeURIComponent(u.split('redirect=')[1]), future = () => Date.now() + 3600000;
@@ -29,6 +29,35 @@ describe('AC1 单飞', () => {
     expect(wx.login).toHaveBeenCalledTimes(1);
     expect(r.every((x: any) => x === r[0])).toBe(true);
   });
+  it('5 并发共享同一 Promise，宏任务让清理窗口过去后仍同一对象且不重复登录', async () => {
+    const wx = g.wx;
+    const ps = [login(), login(), login(), login(), login()];
+    expect(wx.login).toHaveBeenCalledTimes(1);
+    const r = await Promise.all(ps);
+    expect(r.every((x: any) => x === r[0])).toBe(true);
+    await new Promise<void>((res) => setTimeout(res, 0)); // 等 flight 清理定时器（宏任务）真正触发
+    expect(r.every((x: any) => x === r[0])).toBe(true);
+    const again = await login();
+    expect(wx.login).toHaveBeenCalledTimes(1); // 窗口关闭后按缓存返回，未重复 wx.login
+    expect(again).toBe(r[0]);
+  });
+  it('清理定时器不会提前清掉仍在飞行的 flight（挂起 wx.login 时 advanceTimers 仍 1 次）', async () => {
+    jest.useFakeTimers({ legacyFakeTimers: true });
+    const wx = g.wx;
+    let release: any;
+    wx.login = jest.fn((o: any) => { release = () => o.success({ code: 'c1' }); });
+    const p1 = login();
+    jest.advanceTimersByTime(0);
+    const p2 = login();
+    expect(p2).toBe(p1);
+    expect(wx.login).toHaveBeenCalledTimes(1);
+    release();
+    const [a, b] = await Promise.all([p1, p2]);
+    expect(a).toBe(b);
+    expect(a.token).toBe('t1');
+    expect(wx.login).toHaveBeenCalledTimes(1);
+    jest.useRealTimers();
+  });
 });
 describe('AC2 pending 守卫生成', () => {
   it('返回 false、不跳转、文案「认证审核中，请耐心等待」', async () => {
@@ -50,10 +79,29 @@ describe('AC3 unverified 跳转与文案', () => {
     const wx = g.wx; confirmOk = false; seed({ token: 't', expires_at: future(), auth_status: 'none' });
     await ensureVerified(); expect(wx.navigateTo).toHaveBeenCalledTimes(0);
   });
+  it('取消后 ensureVerified() 返回 false 且受保护动作不执行', async () => {
+    const wx = g.wx; confirmOk = false;
+    seed({ token: 't', expires_at: future(), auth_status: 'unverified' });
+    let protectedCalls = 0;
+    const ok = await ensureVerified();
+    if (ok) protectedCalls += 1;
+    expect(ok).toBe(false);
+    expect(protectedCalls).toBe(0);
+    expect(wx.navigateTo).toHaveBeenCalledTimes(0);
+  });
   it('弹窗失败不跳转', async () => {
     const wx = g.wx; wx.showModal = jest.fn((o: any) => o.fail && o.fail({ errMsg: 'x' }));
     seed({ token: 't', expires_at: future(), auth_status: 'unverified' });
     await ensureVerified(); expect(wx.navigateTo).toHaveBeenCalledTimes(0);
+  });
+  it('弹窗失败后 ensureVerified() 返回 false 且受保护动作不执行', async () => {
+    const wx = g.wx; wx.showModal = jest.fn((o: any) => o.fail && o.fail({ errMsg: 'x' }));
+    seed({ token: 't', expires_at: future(), auth_status: 'unverified' });
+    let protectedCalls = 0;
+    const ok = await ensureVerified();
+    if (ok) protectedCalls += 1;
+    expect(ok).toBe(false);
+    expect(protectedCalls).toBe(0);
   });
   it('外部传入含 ? 的 redirect 回落首页（防二次 query 注入）', async () => {
     const wx = g.wx; seed({ token: 't', expires_at: future(), auth_status: 'unverified' });
@@ -125,5 +173,24 @@ describe('AC6/D refreshAuthState 重新拉取', () => {
     expect(seen).toBe('verified');
     expect(store.auth.auth_status).toBe('verified');
     expect(authStore.auth.auth_status).toBe('verified');
+  });
+});
+describe('appOnLaunch 日志脱敏', () => {
+  it('登录失败只输出字符串错误码，不打印原始错误对象或 token', async () => {
+    jest.useFakeTimers({ legacyFakeTimers: true });
+    const wx = g.wx;
+    wx.login = jest.fn((o: any) => o.fail({ code: 'E_LOGIN', message: 'boom token t1' }));
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const flush = async (): Promise<void> => { for (let i = 0; i < 30; i += 1) await Promise.resolve(); };
+    appOnLaunch();
+    jest.advanceTimersByTime(0); await flush();
+    jest.advanceTimersByTime(3000); await flush();
+    jest.advanceTimersByTime(10000); await flush();
+    expect(warn).toHaveBeenCalled();
+    const args = warn.mock.calls[0] as unknown as any[];
+    expect(args.every((x) => typeof x === 'string')).toBe(true);
+    expect(args.join(' ')).not.toMatch(/t1|boom|Bearer/);
+    warn.mockRestore();
+    jest.useRealTimers();
   });
 });

@@ -17,11 +17,13 @@
 ## app.onLaunch 接入
     import { appOnLaunch } from './services/auth';
     App({ onLaunch() { appOnLaunch(); } });
+登录失败仅输出脱敏错误码（参数均为字符串），不打印原始错误对象、堆栈或响应体。
 
 ## 守卫用法
     // verified 放行；pending 弹「认证审核中，请耐心等待」不跳转；
     // 其余弹「该功能仅对认证会员开放」确认框，点确认才跳转，点取消不跳转
     if (!(await ensureVerified())) return;
+ensureVerified() 的返回值是唯一判据：返回 false（未认证、审核中、取消、弹窗失败）时调用方必须立即 return，不得继续执行受保护动作。
 
 ## relogin() 在请求层
     await ensureFresh();                 // 剩余 < 10 分钟或已过期先等续期
