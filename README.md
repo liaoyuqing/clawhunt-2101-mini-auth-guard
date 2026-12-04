@@ -6,6 +6,7 @@
     npm install
     npx tsc --noEmit
     npx jest --runInBand
+测试全部使用 wx mock，不需要真机或微信运行时。
 
 ## 目录
 - services/auth.ts：login / relogin / ensureFresh / ensureVerified / refreshAuthState / getAuth / subscribeAuth
@@ -31,6 +32,8 @@ ensureVerified() 的返回值是唯一判据：返回 false（未认证、审核
     if (r.statusCode === 401) { await relogin(); r = await send(); }
 续期失败处理：保留旧 token 不清除，本次按旧状态继续，下次请求再试；401 时由 relogin 重新登录。
 重放仍 401 或 relogin 失败时 request() 抛出，由页面回退游客态展示公开内容。
+单飞清理：flight 在 Promise settle 的微任务里清空，不依赖 setTimeout，fake timers 下同样有效。
+安全：request() 只显式传递 url/method/data/header，Authorization 单独构造，不 spread 整个 opt；token 仅存在于内存与缓存 auth，不打印、不进 URL。
 
 ## refreshAuthState() 调用时机
 认证状态变化（如认证通过）后调用：向服务端重新拉取登录态，写回缓存与 store，再广播给已打开页面。

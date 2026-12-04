@@ -1,5 +1,5 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
-import { resetAuthForTest } from '../services/auth';
+import { login, resetAuthForTest } from '../services/auth';
 import { request } from '../services/request';
 import { LOGIN_API } from '../src/config';
 const g: any = globalThis;
@@ -60,6 +60,45 @@ describe('请求层 401 与提前续期', () => {
     await expect(request({ url: '/api/mini/orders' })).rejects.toThrow('401 after relogin');
     expect(wx.login).toHaveBeenCalledTimes(1);
     expect(calls.length).toBe(2);
+  });
+  it('jest.useFakeTimers() 下 5 并发 login 与 401 重放仍绿', async () => {
+    jest.useFakeTimers({ legacyFakeTimers: true });
+    try {
+      const wx = stub();
+      seed({ token: 'old', expires_at: Date.now() + 590000, auth_status: 'verified', enterprise_role: 'admin' });
+      const ps = [login(), login(), login(), login(), login()];
+      expect(ps.every((p: any) => p === ps[0])).toBe(true);
+      jest.advanceTimersByTime(0);
+      const rs = await Promise.all(ps);
+      expect(wx.login).toHaveBeenCalledTimes(1);
+      expect(rs.every((x: any) => x.token === 't1')).toBe(true);
+      resetAuthForTest();
+      loginN = 0;
+      seed({ token: 'old', expires_at: future(), auth_status: 'verified', enterprise_role: 'admin' });
+      const r = await request({ url: '/api/mini/orders', method: 'GET', data: { id: 1 } });
+      expect(r.statusCode).toBe(200);
+      expect(wx.login).toHaveBeenCalledTimes(2);
+      expect(calls[0].header.Authorization).toBe('Bearer old');
+      expect(calls[1].header.Authorization).toBe('Bearer t1');
+      jest.advanceTimersByTime(0);
+      expect(wx.login).toHaveBeenCalledTimes(2);
+    } finally { jest.useRealTimers(); }
+  });
+  it('重放仍 401 只抛错，不调用 console.warn，错误信息不含 token', async () => {
+    const wx = stub();
+    seed({ token: 'old', expires_at: future(), auth_status: 'verified', enterprise_role: 'admin' });
+    wx.request = jest.fn((o: any) => {
+      if (o.url === LOGIN_API) return o.success({ statusCode: 200, data: { token: 't1', expires_at: future(), auth_status: 'verified', enterprise_role: 'admin' } });
+      calls.push(o);
+      o.success({ statusCode: 401, data: {} });
+    });
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    let err: any;
+    try { await request({ url: '/api/mini/orders' }); } catch (e) { err = e; }
+    expect(err && err.message).toBe('401 after relogin');
+    expect(String(err.message)).not.toContain('t1');
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
   it('续期失败时保留旧令牌，本次请求按旧状态发出', async () => {
     jest.useFakeTimers({ legacyFakeTimers: true });

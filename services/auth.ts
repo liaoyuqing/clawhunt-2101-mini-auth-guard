@@ -7,6 +7,7 @@ let flightDone: boolean = true;
 let cancelled: boolean = false;
 let pend: { t: any; rej: (e: any) => void }[] = [];
 let listeners: ((s: AuthState) => void)[] = [];
+let renewFlight: Promise<AuthState> | null = null;
 const pr = (fn: (ok: (v: any) => void, no: (e: any) => void) => void) => new Promise<any>((ok: any, no: any) => fn(ok, no));
 function commit(s: AuthState): AuthState { state = s; writeAuth(s); wx.setStorageSync(AUTH_KEY, s); return s; }
 export function getAuth(): AuthState { if (state) return state; const c = wx.getStorageSync(AUTH_KEY); return c && c.token ? (state = c) : { ...EMPTY }; }
@@ -42,14 +43,27 @@ function single(force = false): Promise<AuthState> {
   const p = chain();
   flight = p;
   flightDone = false;
-  const clear = () => { if (flight === p) setTimeout(() => { if (flight === p) { flight = null; flightDone = true; } }, 0); };
-  p.then(clear, clear);
+  const clear = () => { if (flight === p) { flight = null; flightDone = true; } };
+  // 在 Promise settle 的微任务里清理，不依赖 setTimeout，fake timers 下同样生效
+  void p.finally(clear).catch(() => { /* 失败由原 Promise 继续向外传播 */ });
   return p;
+}
+async function renewForLogin(): Promise<AuthState> {
+  try { return await ensureFresh(); } catch (e) { /* 续期失败保留旧 token，返回旧态 */ return getAuth(); }
+}
+function renewShared(): Promise<AuthState> {
+  if (!renewFlight) {
+    const p = renewForLogin();
+    renewFlight = p;
+    void p.finally(() => { if (renewFlight === p) renewFlight = null; }).catch(() => { /* 失败已转为旧态 */ });
+  }
+  return renewFlight;
 }
 export function login(): Promise<AuthState> {
   const c = getAuth();
-  if (c.token && !needsRenew(c)) return Promise.resolve(c);
-  return single();
+  if (!c.token) return single();
+  if (!needsRenew(c)) return Promise.resolve(c);
+  return renewShared();
 }
 export async function relogin(): Promise<AuthState> { state = null; writeAuth({ ...EMPTY }); wx.removeStorageSync(AUTH_KEY); return single(true); }
 export function ensureFresh(): Promise<AuthState> { const c = getAuth(); return needsRenew(c) ? single() : Promise.resolve(c); }
@@ -90,4 +104,4 @@ function errorCode(e: unknown): string {
   return typeof c === 'string' && c.length > 0 ? c.slice(0, 32) : 'unknown';
 }
 export function appOnLaunch(): void { login().catch((e) => console.warn('[auth] guest login failed', errorCode(e))); }
-export function resetAuthForTest(): void { cancelLogin(); state = null; flight = null; flightDone = true; listeners = []; writeAuth({ ...EMPTY }); }
+export function resetAuthForTest(): void { cancelLogin(); state = null; flight = null; flightDone = true; renewFlight = null; listeners = []; writeAuth({ ...EMPTY }); }

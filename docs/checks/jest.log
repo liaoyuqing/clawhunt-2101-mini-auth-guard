@@ -1,42 +1,47 @@
 PASS __tests__/request.test.ts
   请求层 401 与提前续期
     √ 401 后 relogin 拿到新令牌并以新令牌重放一次 (4 ms)
-    √ 两个请求同时收到 401 时只登录一次 (1 ms)
-    √ 重放仍 401 时抛出，不无限重试 (7 ms)
-    √ 续期失败时保留旧令牌，本次请求按旧状态发出 (2 ms)
+    √ 两个请求同时收到 401 时只登录一次
+    √ 重放仍 401 时抛出，不无限重试 (8 ms)
+    √ jest.useFakeTimers() 下 5 并发 login 与 401 重放仍绿 (8 ms)
+    √ 重放仍 401 只抛错，不调用 console.warn，错误信息不含 token (2 ms)
+    √ 续期失败时保留旧令牌，本次请求按旧状态发出 (1 ms)
 
 PASS __tests__/auth.test.ts
   AC1 单飞
     √ 5 并发 login 只调 wx.login 1 次 (1 ms)
-    √ 5 并发共享同一 Promise，宏任务让清理窗口过去后仍同一对象且不重复登录 (4 ms)
-    √ 清理定时器不会提前清掉仍在飞行的 flight（挂起 wx.login 时 advanceTimers 仍 1 次） (1 ms)
+    √ 5 并发共享同一 Promise，微任务清理后仍同一对象且不重复登录
+    √ 挂起 flight 期间 advanceTimers 不影响单飞，仍只 1 次 wx.login (1 ms)
+    √ jest.useFakeTimers() 下 5 并发 login 仍只 1 次 wx.login (1 ms)
   AC2 pending 守卫生成
-    √ 返回 false、不跳转、文案「认证审核中，请耐心等待」 (1 ms)
+    √ 返回 false、不跳转、文案「认证审核中，请耐心等待」 (2 ms)
   AC3 unverified 跳转与文案
-    √ 确认后跳转，redirect 解码严格相等，文案「该功能仅对认证会员开放」 (1 ms)
+    √ 确认后跳转，redirect 解码严格相等，文案「该功能仅对认证会员开放」
     √ 点取消不跳转
-    √ 取消后 ensureVerified() 返回 false 且受保护动作不执行 (1 ms)
-    √ 弹窗失败不跳转
+    √ 取消后 ensureVerified() 返回 false 且受保护动作不执行
+    √ 弹窗失败不跳转 (1 ms)
     √ 弹窗失败后 ensureVerified() 返回 false 且受保护动作不执行
-    √ 外部传入含 ? 的 redirect 回落首页（防二次 query 注入） (1 ms)
-    √ 外部传入外链 redirect 回落首页
-    √ 外部传入合法内部路径则保留并编码 (1 ms)
+    √ 外部传入含 ? 的 redirect 回落首页（防二次 query 注入）
+    √ 外部传入外链 redirect 回落首页 (1 ms)
+    √ 外部传入合法内部路径则保留并编码
     √ 非法 redirect 回落首页
   AC4 重试 3s/10s
-    √ 失败后 3s、再 10s 各重试一次 (1 ms)
+    √ 失败后 3s、再 10s 各重试一次
   AC5/A/B/C relogin 与过期令牌
-    √ 401 后 relogin 拿到新令牌
+    √ 401 后 relogin 拿到新令牌 (1 ms)
     √ 并发 relogin 只登录一次
-    √ 首个登录完成后同宏任务内再登录 wx.login 仍 1 次（窗口已关闭） (14 ms)
+    √ 登录完成后 flight 在微任务内清空，再 relogin 重新登录
     √ 令牌已过期时 login() 不返回旧令牌 (1 ms)
     √ 剩余不足 10 分钟时 ensureFresh 等到续期完成返回新令牌
+    √ 剩余 590000ms 时 login() 先续期并返回新令牌
+    √ 续期失败时 login() 返回旧 token 且不抛 (1 ms)
   AC6/D refreshAuthState 重新拉取
-    √ 服务端 pending→verified 后订阅者收到 verified (1 ms)
+    √ 服务端 pending→verified 后订阅者收到 verified
   appOnLaunch 日志脱敏
-    √ 登录失败只输出字符串错误码，不打印原始错误对象或 token (2 ms)
+    √ 登录失败只输出字符串错误码，不打印原始错误对象或 token (1 ms)
 
 Test Suites: 2 passed, 2 total
-Tests:       25 passed, 25 total
+Tests:       30 passed, 30 total
 Snapshots:   0 total
-Time:        1.145 s, estimated 2 s
+Time:        1.811 s, estimated 2 s
 Ran all test suites.

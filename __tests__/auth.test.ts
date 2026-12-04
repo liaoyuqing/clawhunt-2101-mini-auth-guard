@@ -29,19 +29,19 @@ describe('AC1 单飞', () => {
     expect(wx.login).toHaveBeenCalledTimes(1);
     expect(r.every((x: any) => x === r[0])).toBe(true);
   });
-  it('5 并发共享同一 Promise，宏任务让清理窗口过去后仍同一对象且不重复登录', async () => {
+  it('5 并发共享同一 Promise，微任务清理后仍同一对象且不重复登录', async () => {
     const wx = g.wx;
     const ps = [login(), login(), login(), login(), login()];
+    expect(ps.every((p: any) => p === ps[0])).toBe(true);
     expect(wx.login).toHaveBeenCalledTimes(1);
     const r = await Promise.all(ps);
-    expect(r.every((x: any) => x === r[0])).toBe(true);
-    await new Promise<void>((res) => setTimeout(res, 0)); // 等 flight 清理定时器（宏任务）真正触发
+    await Promise.resolve(); // flight 在 settle 的微任务里清理，不依赖定时器
     expect(r.every((x: any) => x === r[0])).toBe(true);
     const again = await login();
     expect(wx.login).toHaveBeenCalledTimes(1); // 窗口关闭后按缓存返回，未重复 wx.login
     expect(again).toBe(r[0]);
   });
-  it('清理定时器不会提前清掉仍在飞行的 flight（挂起 wx.login 时 advanceTimers 仍 1 次）', async () => {
+  it('挂起 flight 期间 advanceTimers 不影响单飞，仍只 1 次 wx.login', async () => {
     jest.useFakeTimers({ legacyFakeTimers: true });
     const wx = g.wx;
     let release: any;
@@ -57,6 +57,18 @@ describe('AC1 单飞', () => {
     expect(a.token).toBe('t1');
     expect(wx.login).toHaveBeenCalledTimes(1);
     jest.useRealTimers();
+  });
+  it('jest.useFakeTimers() 下 5 并发 login 仍只 1 次 wx.login', async () => {
+    jest.useFakeTimers({ legacyFakeTimers: true });
+    try {
+      const wx = g.wx;
+      const ps = [login(), login(), login(), login(), login()];
+      expect(wx.login).toHaveBeenCalledTimes(1);
+      jest.advanceTimersByTime(0);
+      const r = await Promise.all(ps);
+      expect(r.every((x: any) => x === r[0])).toBe(true);
+      expect(wx.login).toHaveBeenCalledTimes(1);
+    } finally { jest.useRealTimers(); }
   });
 });
 describe('AC2 pending 守卫生成', () => {
@@ -146,11 +158,9 @@ describe('AC5/A/B/C relogin 与过期令牌', () => {
     expect(wx.login).toHaveBeenCalledTimes(1);
     expect(r.every((x: any) => x.token === 't1')).toBe(true);
   });
-  it('首个登录完成后同宏任务内再登录 wx.login 仍 1 次（窗口已关闭）', async () => {
+  it('登录完成后 flight 在微任务内清空，再 relogin 重新登录', async () => {
     const wx = g.wx; seed({ token: 'old', expires_at: future(), auth_status: 'verified' });
     await relogin(); expect(wx.login).toHaveBeenCalledTimes(1);
-    await relogin(); expect(wx.login).toHaveBeenCalledTimes(1);
-    await new Promise<void>((r) => setTimeout(r, 0));
     await relogin(); expect(wx.login).toHaveBeenCalledTimes(2);
   });
   it('令牌已过期时 login() 不返回旧令牌', async () => {
@@ -160,6 +170,24 @@ describe('AC5/A/B/C relogin 与过期令牌', () => {
   it('剩余不足 10 分钟时 ensureFresh 等到续期完成返回新令牌', async () => {
     seed({ token: 'old', expires_at: Date.now() + 590000, auth_status: 'verified' });
     const s = await ensureFresh(); expect(s.token).toBe('t1');
+  });
+  it('剩余 590000ms 时 login() 先续期并返回新令牌', async () => {
+    const wx = g.wx; seed({ token: 'old', expires_at: Date.now() + 590000, auth_status: 'verified' });
+    const s = await login(); expect(s.token).toBe('t1');
+    expect(wx.login).toHaveBeenCalledTimes(1);
+  });
+  it('续期失败时 login() 返回旧 token 且不抛', async () => {
+    jest.useFakeTimers({ legacyFakeTimers: true });
+    try {
+      const wx = g.wx;
+      wx.login = jest.fn((o: any) => o.fail({ errMsg: 'down' }));
+      seed({ token: 'old', expires_at: Date.now() + 590000, auth_status: 'verified' });
+      const p = login();
+      const flush = async (): Promise<void> => { for (let i = 0; i < 30; i += 1) await Promise.resolve(); };
+      await flush(); jest.advanceTimersByTime(3000); await flush(); jest.advanceTimersByTime(10000); await flush();
+      const s = await p;
+      expect(s.token).toBe('old'); expect(store.auth.token).toBe('old'); expect(wx.login).toHaveBeenCalledTimes(3);
+    } finally { jest.useRealTimers(); }
   });
 });
 describe('AC6/D refreshAuthState 重新拉取', () => {
