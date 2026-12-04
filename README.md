@@ -28,6 +28,7 @@
     let r = await send();
     if (r.statusCode === 401) { await relogin(); r = await send(); }
 续期失败处理：保留旧 token 不清除，本次按旧状态继续，下次请求再试；401 时由 relogin 重新登录。
+重放仍 401 或 relogin 失败时 request() 抛出，由页面回退游客态展示公开内容。
 
 ## refreshAuthState() 调用时机
 认证状态变化（如认证通过）后调用：向服务端重新拉取登录态，写回缓存与 store，再广播给已打开页面。
