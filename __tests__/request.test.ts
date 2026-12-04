@@ -49,6 +49,18 @@ describe('请求层 401 与提前续期', () => {
     expect(wx.login).toHaveBeenCalledTimes(1);
     expect(calls[calls.length - 1].header.Authorization).toBe('Bearer t1');
   });
+  it('重放仍 401 时抛出，不无限重试', async () => {
+    const wx = stub();
+    seed({ token: 'old', expires_at: future(), auth_status: 'verified', enterprise_role: 'admin' });
+    wx.request = jest.fn((o: any) => {
+      if (o.url === LOGIN_API) return o.success({ statusCode: 200, data: { token: 't1', expires_at: future(), auth_status: 'verified', enterprise_role: 'admin' } });
+      calls.push(o);
+      o.success({ statusCode: 401, data: {} });
+    });
+    await expect(request({ url: '/api/mini/orders' })).rejects.toThrow('401 after relogin');
+    expect(wx.login).toHaveBeenCalledTimes(1);
+    expect(calls.length).toBe(2);
+  });
   it('续期失败时保留旧令牌，本次请求按旧状态发出', async () => {
     jest.useFakeTimers({ legacyFakeTimers: true });
     try {
