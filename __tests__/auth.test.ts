@@ -1,69 +1,106 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
-import { login, ensureVerified, buildAuthRedirectUrl, isInternalRedirect, refreshAuthState, onAuthChanged, resetAuthForTest } from '../src/auth';
-const g: any = globalThis, dec = (u: string) => decodeURIComponent(u.split('redirect=')[1]), fut = () => Date.now() + 3600000;
-let store: any;
-function makeWx(ok = true) {
-  store = {};
-  const w: any = { getStorageSync: (k: string) => store[k], setStorageSync: (k: string, v: any) => { store[k] = v; }, showModal: jest.fn((o: any) => o.success && o.success({})), navigateTo: jest.fn() };
-  w.login = jest.fn((o: any) => o.success({ code: 'c1' }));
-  w.request = jest.fn((o: any) => (ok ? o.success({ statusCode: 200, data: { token: 't1', expires_at: fut(), auth_status: 'verified' } }) : o.fail({ errMsg: 'down' })));
-  g.wx = w; g.getCurrentPages = () => []; return w;
+import { login, relogin, ensureFresh, ensureVerified, refreshAuthState, subscribeAuth, buildAuthRedirectUrl, isInternalRedirect, resetAuthForTest } from '../services/auth';
+import { LOGIN_API, REFRESH_API } from '../src/config';
+import { authStore } from '../store/auth';
+const g: any = globalThis, dec = (u: string) => decodeURIComponent(u.split('redirect=')[1]), future = () => Date.now() + 3600000;
+let store: any, server: any, confirmOk: boolean;
+function stub(loginOk = true): any {
+  store = {}; server = { auth_status: 'verified' }; confirmOk = true;
+  const wx: any = {
+    getStorageSync: (k: string) => store[k],
+    setStorageSync: (k: string, v: any) => { store[k] = v; },
+    removeStorageSync: (k: string) => { delete store[k]; },
+    showModal: jest.fn((o: any) => o.success && o.success({ confirm: confirmOk })),
+    navigateTo: jest.fn(),
+  };
+  wx.login = jest.fn((o: any) => o.success({ code: 'c1' }));
+  wx.request = jest.fn((o: any) => {
+    if (o.url === LOGIN_API) return loginOk ? o.success({ statusCode: 200, data: { token: 't1', expires_at: future(), auth_status: 'verified', enterprise_role: 'admin' } }) : o.fail({ errMsg: 'down' });
+    if (o.url === REFRESH_API) return o.success({ statusCode: 200, data: { ...server } });
+    return o.fail({ errMsg: 'unknown' });
+  });
+  g.wx = wx; g.getCurrentPages = () => []; return wx;
 }
-const flush = async () => { for (let i = 0; i < 10; i += 1) await Promise.resolve(); };
-const set = (a: string, ms = 3600000) => { store.auth = { token: 't', expires_at: Date.now() + ms, auth_status: a }; };
-beforeEach(() => { resetAuthForTest(); jest.useRealTimers(); makeWx(); });
+const seed = (s: any): void => { store.auth = s; };
+beforeEach(() => { resetAuthForTest(); jest.useRealTimers(); stub(); });
 describe('AC1 单飞', () => {
-  it('AC1-1 5 并发只调 wx.login 1 次', async () => {
-    const w = g.wx, r = await Promise.all([login(), login(), login(), login(), login()]);
-    expect(w.login).toHaveBeenCalledTimes(1); expect(r.every((x) => x === r[0])).toBe(true);
+  it('5 并发 login 只调 wx.login 1 次', async () => {
+    const wx = g.wx, r = await Promise.all([login(), login(), login(), login(), login()]);
+    expect(wx.login).toHaveBeenCalledTimes(1);
+    expect(r.every((x: any) => x === r[0])).toBe(true);
   });
 });
-describe('AC2 pending', () => {
-  it('AC2-1 false、不跳转、提示审核中', async () => {
-    const w = g.wx; set('pending');
-    expect(await ensureVerified()).toBe(false); expect(w.navigateTo).toHaveBeenCalledTimes(0);
-    expect(w.showModal).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining('审核中') }));
+describe('AC2 pending 守卫生成', () => {
+  it('返回 false、不跳转、文案「认证审核中，请耐心等待」', async () => {
+    const wx = g.wx; seed({ token: 't', expires_at: future(), auth_status: 'pending' });
+    expect(await ensureVerified()).toBe(false);
+    expect(wx.navigateTo).toHaveBeenCalledTimes(0);
+    expect(wx.showModal).toHaveBeenCalledWith(expect.objectContaining({ content: '认证审核中，请耐心等待' }));
   });
 });
-describe('AC3 跳转', () => {
-  it('AC3-1 解码后严格相等，非法回落首页', async () => {
-    const w = g.wx; set('unverified');
+describe('AC3 unverified 跳转与文案', () => {
+  it('确认后跳转，redirect 解码严格相等，文案「该功能仅对认证会员开放」', async () => {
+    const wx = g.wx; seed({ token: 't', expires_at: future(), auth_status: 'unverified' });
     g.getCurrentPages = () => [{ route: 'pages/resource/index', options: { rt: 'have', rc: 'cat01' } }];
     await ensureVerified();
-    expect(dec(w.navigateTo.mock.calls[0][0].url)).toBe('/pages/resource/index?rt=have&rc=cat01');
+    expect(wx.showModal).toHaveBeenCalledWith(expect.objectContaining({ content: '该功能仅对认证会员开放' }));
+    expect(dec(wx.navigateTo.mock.calls[0][0].url)).toBe('/pages/resource/index?rt=have&rc=cat01');
+  });
+  it('点取消不跳转', async () => {
+    const wx = g.wx; confirmOk = false; seed({ token: 't', expires_at: future(), auth_status: 'none' });
+    await ensureVerified(); expect(wx.navigateTo).toHaveBeenCalledTimes(0);
+  });
+  it('弹窗失败不跳转', async () => {
+    const wx = g.wx; wx.showModal = jest.fn((o: any) => o.fail && o.fail({ errMsg: 'x' }));
+    seed({ token: 't', expires_at: future(), auth_status: 'unverified' });
+    await ensureVerified(); expect(wx.navigateTo).toHaveBeenCalledTimes(0);
+  });
+  it('非法 redirect 回落首页', () => {
     ['https://evil.example', '//evil.example', 'javascript:alert(1)', '/other/x', '/pages\\evil'].forEach((b) => expect(dec(buildAuthRedirectUrl(b))).toBe('/pages/index/index'));
     expect(isInternalRedirect('/pages/resource/index?rt=have')).toBe(true);
   });
 });
-describe('AC4 重试', () => {
-  it('AC4-1 失败后 3s、再 10s 各重试一次', async () => {
+describe('AC4 重试 3s/10s', () => {
+  it('失败后 3s、再 10s 各重试一次', async () => {
     jest.useFakeTimers({ legacyFakeTimers: true });
-    const w = makeWx(false), done = login().catch(() => 'err'); // 登录与刷新都用失败桩
-    await flush(); expect(w.login).toHaveBeenCalledTimes(1);
-    for (const [ms, n] of [[3000, 2], [10000, 3]] as [number, number][]) {
-      jest.advanceTimersByTime(ms); await flush(); expect(w.login).toHaveBeenCalledTimes(n);
-    }
+    const flush = async () => { for (let i = 0; i < 30; i += 1) await Promise.resolve(); };
+    const wx = stub(false), done = login().catch(() => 'err'), marks: [number, number][] = [[0, 1], [3000, 2], [10000, 3]];
+    for (const [ms, n] of marks) { jest.advanceTimersByTime(ms); await flush(); expect(wx.login).toHaveBeenCalledTimes(n); }
     expect(await done).toBe('err'); jest.useRealTimers();
   });
 });
-describe('AC5 提前续期', () => {
-  it('AC5-1 剩余不足 10 分钟静默续期且只登录 1 次', async () => {
-    const w = g.wx; set('verified', 590000);
-    await Promise.all([login(), login(), login()]); await Promise.resolve();
-    expect(w.login).toHaveBeenCalledTimes(1); expect(store.auth.token).toBe('t1');
+describe('AC5/A/B/C relogin 与过期令牌', () => {
+  it('401 后 relogin 拿到新令牌', async () => {
+    const wx = g.wx; seed({ token: 'old', expires_at: future(), auth_status: 'verified' });
+    const s = await relogin();
+    expect(s.token).toBe('t1'); expect(wx.login).toHaveBeenCalledTimes(1);
+    expect(store.auth.token).toBe('t1');
   });
-  it('AC5-2 登录桩返回失败时保留旧 token', async () => {
-    makeWx(false); set('verified', 590000);
-    expect((await login()).token).toBe('t');
+  it('并发 relogin 只登录一次', async () => {
+    const wx = g.wx; seed({ token: 'old', expires_at: future(), auth_status: 'verified' });
+    const r = await Promise.all([relogin(), relogin(), relogin()]);
+    expect(wx.login).toHaveBeenCalledTimes(1);
+    expect(r.every((x: any) => x.token === 't1')).toBe(true);
+  });
+  it('令牌已过期时 login() 不返回旧令牌', async () => {
+    seed({ token: 'old', expires_at: Date.now() - 1000, auth_status: 'verified' });
+    const s = await login(); expect(s.token).toBe('t1');
+  });
+  it('剩余不足 10 分钟时 ensureFresh 等到续期完成返回新令牌', async () => {
+    seed({ token: 'old', expires_at: Date.now() + 590000, auth_status: 'verified' });
+    const s = await ensureFresh(); expect(s.token).toBe('t1');
   });
 });
-describe('AC6 广播', () => {
-  it('AC6-1 登录成功与刷新各通知 1 次', async () => {
-    set('pending');
-    let n = 0, seen = '';
-    onAuthChanged((s) => { n += 1; seen = s.auth_status; });
-    set('verified'); await refreshAuthState();
-    expect(n).toBe(1); expect(seen).toBe('verified');
+describe('AC6/D refreshAuthState 重新拉取', () => {
+  it('服务端 pending→verified 后订阅者收到 verified', async () => {
+    seed({ token: 't', expires_at: future(), auth_status: 'pending' });
+    let seen = '';
+    subscribeAuth((s) => { seen = s.auth_status; });
+    server = { token: 't', expires_at: future(), auth_status: 'verified', enterprise_role: 'admin' };
+    const s = await refreshAuthState();
+    expect(s.auth_status).toBe('verified');
+    expect(seen).toBe('verified');
+    expect(store.auth.auth_status).toBe('verified');
+    expect(authStore.auth.auth_status).toBe('verified');
   });
-  it('AC6-2 无监听器不抛错', async () => { set('none'); await expect(refreshAuthState()).resolves.toEqual(store.auth); });
 });

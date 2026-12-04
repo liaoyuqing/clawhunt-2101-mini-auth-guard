@@ -1,0 +1,74 @@
+import { ALLOWED_REDIRECT_PREFIXES, DEFAULT_HOME_PAGE, RETRY_DELAYS, PRE_EXPIRE_MS, AUTH_PAGE, LOGIN_API, REFRESH_API } from '../src/config';
+import { AuthState, AUTH_KEY, EMPTY, authStore, writeAuth } from '../store/auth';
+import { mask } from '../utils/logger';
+declare const wx: any, getCurrentPages: any, console: any;
+let state: AuthState | null = null;
+let flight: Promise<AuthState> | null = null;
+let cancelled: boolean = false;
+let pend: { t: any; rej: (e: any) => void }[] = [];
+let listeners: ((s: AuthState) => void)[] = [];
+const pr = (fn: (ok: (v: any) => void, no: (e: any) => void) => void) => new Promise<any>((ok: any, no: any) => fn(ok, no));
+function commit(s: AuthState): AuthState { state = s; writeAuth(s); wx.setStorageSync(AUTH_KEY, s); return s; }
+export function getAuth(): AuthState { if (state) return state; const c = wx.getStorageSync(AUTH_KEY); return c && c.token ? (state = c) : { ...EMPTY }; }
+export function subscribeAuth(fn: (s: AuthState) => void): void { listeners.push(fn); }
+export function broadcastAuth(): void { const s = getAuth(); listeners.forEach((fn) => fn(s)); }
+const needsRenew = (a: AuthState): boolean => !!a.token && a.expires_at - Date.now() < PRE_EXPIRE_MS;
+export function cancelLogin(): void { cancelled = true; pend.forEach((x) => { clearTimeout(x.t); x.rej(new Error('cancelled')); }); pend = []; }
+async function apiLogin(): Promise<AuthState> {
+  const code = await pr((ok, no) => wx.login({ success: (r: any) => ok(r.code), fail: no }));
+  const d = await pr((ok, no) => wx.request({ url: LOGIN_API, method: 'POST', data: { code }, success: (r: any) => (r.statusCode < 300 ? ok(r.data) : no(new Error('http'))), fail: no }));
+  return commit({ ...EMPTY, ...d });
+}
+async function apiRefresh(): Promise<AuthState> {
+  const t = getAuth().token;
+  const d = await pr((ok, no) => wx.request({ url: REFRESH_API, method: 'GET', header: { Authorization: 'Bearer ' + t }, success: (r: any) => (r.statusCode < 300 ? ok(r.data) : no(new Error('http'))), fail: no }));
+  return commit({ ...getAuth(), ...d });
+}
+function wait(ms: number): Promise<void> {
+  return new Promise<void>((res, rej) => { const t = setTimeout(() => { pend = pend.filter((x) => x.t !== t); res(); }, ms); pend.push({ t, rej }); });
+}
+async function chain(): Promise<AuthState> {
+  let last: unknown = null;
+  for (let i = 0; i <= RETRY_DELAYS.length; i += 1) {
+    try { const s = await apiLogin(); cancelled = false; return s; }
+    catch (e) { last = e; if (cancelled) break; if (i < RETRY_DELAYS.length) await wait(RETRY_DELAYS[i]); if (cancelled) break; }
+  }
+  throw last;
+}
+function single(): Promise<AuthState> { if (flight) return flight; cancelled = false; flight = chain().finally(() => { flight = null; }); return flight; }
+export function login(): Promise<AuthState> {
+  const c = getAuth();
+  if (c.token && !needsRenew(c)) return Promise.resolve(c);
+  return single();
+}
+export async function relogin(): Promise<AuthState> { state = null; writeAuth({ ...EMPTY }); wx.removeStorageSync(AUTH_KEY); return single(); }
+export function ensureFresh(): Promise<AuthState> { const c = getAuth(); return needsRenew(c) ? single() : Promise.resolve(c); }
+export async function refreshAuthState(): Promise<AuthState> { const s = await apiRefresh(); broadcastAuth(); return s; }
+function currentPath(): string {
+  const ps = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
+  if (!ps.length) return DEFAULT_HOME_PAGE;
+  const p = ps[ps.length - 1], q = p.options || {}, ks = Object.keys(q);
+  return '/' + (p.route || '') + (ks.length ? '?' + ks.map((k) => k + '=' + q[k]).join('&') : '');
+}
+export function isInternalRedirect(target: string): boolean {
+  if (typeof target !== 'string' || !target.length) return false;
+  if (!target.startsWith('/') || target.startsWith('//')) return false;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(target)) return false;
+  if (target.includes('\\')) return false;
+  return ALLOWED_REDIRECT_PREFIXES.some((x) => target.startsWith(x));
+}
+export function buildAuthRedirectUrl(redirect?: string): string { const c = redirect || currentPath(); return AUTH_PAGE + '?redirect=' + encodeURIComponent(isInternalRedirect(c) ? c : DEFAULT_HOME_PAGE); }
+function confirm(txt: string): Promise<boolean> {
+  return pr((ok) => wx.showModal({ title: '提示', content: txt, showCancel: true, confirmText: '去认证', cancelText: '取消', success: (r: any) => ok(!!r.confirm), fail: () => ok(false) }));
+}
+export async function ensureVerified(redirect?: string): Promise<boolean> {
+  let a = getAuth();
+  if (needsRenew(a)) { try { a = await single(); } catch (e) { /* 续期失败保留旧 token，仍按旧状态判定 */ } }
+  if (a.auth_status === 'verified') return true;
+  if (a.auth_status === 'pending') { await confirm('认证审核中，请耐心等待'); return false; }
+  const go = await confirm('该功能仅对认证会员开放');
+  if (go) wx.navigateTo({ url: buildAuthRedirectUrl(redirect) });
+  return false;
+}
+export function appOnLaunch(): void { login().catch((e) => console.warn('[auth] guest', mask(e))); }
+export function resetAuthForTest(): void { cancelLogin(); state = null; flight = null; listeners = []; writeAuth({ ...EMPTY }); }

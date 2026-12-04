@@ -1,10 +1,40 @@
 # clawhunt-2101-mini-auth-guard
 
-小程序静默登录与认证守卫（TypeScript + Jest）。
+微信原生小程序静默登录、登录态缓存、认证守卫（TypeScript + Jest）。
 
-    npm install && npm test
+## 运行与测试
+    npm install
+    npx tsc --noEmit
+    npx jest --runInBand
 
-    // verified 放行；pending 提示不跳转；其余跳转认证页
+## 目录
+- services/auth.ts：login / relogin / ensureFresh / ensureVerified / refreshAuthState / getAuth / subscribeAuth
+- services/request.ts：请求层，先 ensureFresh 续期，401 时 relogin 后重放一次
+- store/auth.ts：全局 store 登录态字段 token / expires_at / auth_status / enterprise_role
+- utils/logger.ts：token 与 Authorization 脱敏
+- app.ts：onLaunch 接入
+
+## app.onLaunch 接入
+    import { appOnLaunch } from './services/auth';
+    App({ onLaunch() { appOnLaunch(); } });
+
+## 守卫用法
+    // verified 放行；pending 弹「认证审核中，请耐心等待」不跳转；
+    // 其余弹「该功能仅对认证会员开放」确认框，点确认才跳转，点取消不跳转
     if (!(await ensureVerified())) return;
 
-回跳只允许 /pages/、/pkg-member/ 前缀；剩余有效期不足 10 分钟静默续期。
+## relogin() 在请求层
+    await ensureFresh();                 // 剩余 < 10 分钟或已过期先等续期
+    let r = await send();
+    if (r.statusCode === 401) { await relogin(); r = await send(); }
+续期失败处理：保留旧 token 不清除，本次按旧状态继续，下次请求再试；401 时由 relogin 重新登录。
+
+## refreshAuthState() 调用时机
+认证状态变化（如认证通过）后调用：向服务端重新拉取登录态，写回缓存与 store，再广播给已打开页面。
+
+## 登录接口对接点
+登录 POST /api/mini/auth/login（取 code 换 token）；状态 GET /api/mini/auth/state（携带 Authorization）。
+两项属别的工单，本仓库用 wx.request 桩/mock 先行，接入时替换为真实接口地址即可。
+
+## 缓存与白名单
+缓存键 auth；redirect 仅允许 /pages/、/pkg-member/ 前缀且单个 / 开头，其余回落首页。

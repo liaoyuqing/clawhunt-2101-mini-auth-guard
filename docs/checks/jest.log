@@ -1,31 +1,35 @@
-=== npx tsc --noEmit ===
-TSC_EXIT=0
-=== npx jest --runInBand ===
-node.exe : PASS __tests__/auth.test.ts
-At line:1 char:1
-+ & "E:\node-v26/node.exe" "E:\node-v26/node_modules/npm/bin/npx-cli.js ...
-+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    + CategoryInfo          : NotSpecified: (PASS __tests__/auth.test.ts:String) [], RemoteException
-    + FullyQualifiedErrorId : NativeCommandError
- 
+﻿### npm install --no-audit --no-fund
+up to date in 496ms
+EXIT=0
+
+### npx tsc --noEmit
+(无输出, 类型检查通过)
+EXIT=0
+
+### npx jest --runInBand
+PASS __tests__/auth.test.ts
   AC1 单飞
-    √ AC1-1 5 并发只调 wx.login 1 次 (4 ms)
-  AC2 pending
-    √ AC2-1 false、不跳转、提示审核中 (2 ms)
-  AC3 跳转
-    √ AC3-1 解码后严格相等，非法回落首页 (1 ms)
-  AC4 重试
-    √ AC4-1 失败后 3s、再 10s 各重试一次 (3 ms)
-  AC5 提前续期
-    √ AC5-1 剩余不足 10 分钟静默续期且只登录 1 次
-    √ AC5-2 登录桩返回失败时保留旧 token (1 ms)
-  AC6 广播
-    √ AC6-1 登录成功与刷新各通知 1 次
-    √ AC6-2 无监听器不抛错 (1 ms)
+    √ 5 并发 login 只调 wx.login 1 次 (3 ms)
+  AC2 pending 守卫生成
+    √ 返回 false、不跳转、文案「认证审核中，请耐心等待」 (2 ms)
+  AC3 unverified 跳转与文案
+    √ 确认后跳转，redirect 解码严格相等，文案「该功能仅对认证会员开放」 (1 ms)
+    √ 点取消不跳转
+    √ 弹窗失败不跳转 (1 ms)
+    √ 非法 redirect 回落首页
+  AC4 重试 3s/10s
+    √ 失败后 3s、再 10s 各重试一次 (1 ms)
+  AC5/A/B/C relogin 与过期令牌
+    √ 401 后 relogin 拿到新令牌
+    √ 并发 relogin 只登录一次
+    √ 令牌已过期时 login() 不返回旧令牌
+    √ 剩余不足 10 分钟时 ensureFresh 等到续期完成返回新令牌
+  AC6/D refreshAuthState 重新拉取
+    √ 服务端 pending→verified 后订阅者收到 verified (1 ms)
 
 Test Suites: 1 passed, 1 total
-Tests:       8 passed, 8 total
+Tests:       12 passed, 12 total
 Snapshots:   0 total
-Time:        1.464 s, estimated 2 s
+Time:        0.812 s, estimated 2 s
 Ran all test suites.
-JEST_EXIT=0
+EXIT=0
