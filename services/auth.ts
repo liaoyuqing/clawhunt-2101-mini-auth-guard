@@ -68,7 +68,12 @@ export function isInternalRedirect(target: string): boolean {
   if (target.includes('\\')) return false;
   return ALLOWED_REDIRECT_PREFIXES.some((x) => target.startsWith(x));
 }
-export function buildAuthRedirectUrl(redirect?: string): string { const c = redirect || currentPath(); return AUTH_PAGE + '?redirect=' + encodeURIComponent(isInternalRedirect(c) ? c : DEFAULT_HOME_PAGE); }
+export function buildAuthRedirectUrl(redirect?: string): string {
+  const external = typeof redirect === 'string' && redirect.length > 0;
+  const raw = external ? (redirect as string) : currentPath();
+  const ok = isInternalRedirect(raw) && !(external && /[?#]/.test(raw));
+  return AUTH_PAGE + '?redirect=' + encodeURIComponent(ok ? raw : DEFAULT_HOME_PAGE);
+}
 function confirm(txt: string): Promise<boolean> {
   return pr((ok) => wx.showModal({ title: '提示', content: txt, showCancel: true, confirmText: '去认证', cancelText: '取消', success: (r: any) => ok(!!r.confirm), fail: () => ok(false) }));
 }

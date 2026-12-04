@@ -37,4 +37,5 @@
 两项属别的工单，本仓库用 wx.request 桩/mock 先行，接入时替换为真实接口地址即可。
 
 ## 缓存与白名单
-缓存键 auth；redirect 仅允许 /pages/、/pkg-member/ 前缀且单个 / 开头，其余回落首页。
+缓存键 auth；redirect 仅允许 /pages/、/pkg-member/ 前缀且单个 / 开头。
+外部传入的 redirect 若含 ? 或 #（可能造成二次 query 注入）一律回落首页，合法值再整体 encodeURIComponent。

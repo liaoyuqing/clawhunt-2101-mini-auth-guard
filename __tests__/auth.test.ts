@@ -55,6 +55,22 @@ describe('AC3 unverified 跳转与文案', () => {
     seed({ token: 't', expires_at: future(), auth_status: 'unverified' });
     await ensureVerified(); expect(wx.navigateTo).toHaveBeenCalledTimes(0);
   });
+  it('外部传入含 ? 的 redirect 回落首页（防二次 query 注入）', async () => {
+    const wx = g.wx; seed({ token: 't', expires_at: future(), auth_status: 'unverified' });
+    await ensureVerified('/pages/auth?redirect=evil');
+    expect(dec(wx.navigateTo.mock.calls[0][0].url)).toBe('/pages/index/index');
+    expect(wx.navigateTo.mock.calls[0][0].url.includes('evil')).toBe(false);
+  });
+  it('外部传入外链 redirect 回落首页', async () => {
+    const wx = g.wx; seed({ token: 't', expires_at: future(), auth_status: 'none' });
+    await ensureVerified('https://evil.example/x');
+    expect(dec(wx.navigateTo.mock.calls[0][0].url)).toBe('/pages/index/index');
+  });
+  it('外部传入合法内部路径则保留并编码', async () => {
+    const wx = g.wx; seed({ token: 't', expires_at: future(), auth_status: 'unverified' });
+    await ensureVerified('/pages/ok');
+    expect(dec(wx.navigateTo.mock.calls[0][0].url)).toBe('/pages/ok');
+  });
   it('非法 redirect 回落首页', () => {
     ['https://evil.example', '//evil.example', 'javascript:alert(1)', '/other/x', '/pages\\evil'].forEach((b) => expect(dec(buildAuthRedirectUrl(b))).toBe('/pages/index/index'));
     expect(isInternalRedirect('/pages/resource/index?rt=have')).toBe(true);
