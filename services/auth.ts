@@ -4,6 +4,7 @@ import { mask } from '../utils/logger';
 declare const wx: any, getCurrentPages: any, console: any;
 let state: AuthState | null = null;
 let flight: Promise<AuthState> | null = null;
+let flightDone: boolean = true;
 let cancelled: boolean = false;
 let pend: { t: any; rej: (e: any) => void }[] = [];
 let listeners: ((s: AuthState) => void)[] = [];
@@ -35,13 +36,23 @@ async function chain(): Promise<AuthState> {
   }
   throw last;
 }
-function single(): Promise<AuthState> { if (flight) return flight; cancelled = false; flight = chain().finally(() => { flight = null; }); return flight; }
+function single(force = false): Promise<AuthState> {
+  if (force && flightDone) flight = null;
+  if (flight) return flight;
+  cancelled = false;
+  const p = chain();
+  flight = p;
+  flightDone = false;
+  const clear = () => { if (flight === p) setTimeout(() => { if (flight === p) { flight = null; flightDone = true; } }, 0); };
+  p.then(clear, clear);
+  return p;
+}
 export function login(): Promise<AuthState> {
   const c = getAuth();
   if (c.token && !needsRenew(c)) return Promise.resolve(c);
   return single();
 }
-export async function relogin(): Promise<AuthState> { state = null; writeAuth({ ...EMPTY }); wx.removeStorageSync(AUTH_KEY); return single(); }
+export async function relogin(): Promise<AuthState> { state = null; writeAuth({ ...EMPTY }); wx.removeStorageSync(AUTH_KEY); return single(true); }
 export function ensureFresh(): Promise<AuthState> { const c = getAuth(); return needsRenew(c) ? single() : Promise.resolve(c); }
 export async function refreshAuthState(): Promise<AuthState> { const s = await apiRefresh(); broadcastAuth(); return s; }
 function currentPath(): string {
@@ -71,4 +82,4 @@ export async function ensureVerified(redirect?: string): Promise<boolean> {
   return false;
 }
 export function appOnLaunch(): void { login().catch((e) => console.warn('[auth] guest', mask(e))); }
-export function resetAuthForTest(): void { cancelLogin(); state = null; flight = null; listeners = []; writeAuth({ ...EMPTY }); }
+export function resetAuthForTest(): void { cancelLogin(); state = null; flight = null; flightDone = true; listeners = []; writeAuth({ ...EMPTY }); }

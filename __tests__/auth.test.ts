@@ -82,6 +82,13 @@ describe('AC5/A/B/C relogin 与过期令牌', () => {
     expect(wx.login).toHaveBeenCalledTimes(1);
     expect(r.every((x: any) => x.token === 't1')).toBe(true);
   });
+  it('首个登录完成后同宏任务内再登录 wx.login 仍 1 次（窗口已关闭）', async () => {
+    const wx = g.wx; seed({ token: 'old', expires_at: future(), auth_status: 'verified' });
+    await relogin(); expect(wx.login).toHaveBeenCalledTimes(1);
+    await relogin(); expect(wx.login).toHaveBeenCalledTimes(1);
+    await new Promise<void>((r) => setTimeout(r, 0));
+    await relogin(); expect(wx.login).toHaveBeenCalledTimes(2);
+  });
   it('令牌已过期时 login() 不返回旧令牌', async () => {
     seed({ token: 'old', expires_at: Date.now() - 1000, auth_status: 'verified' });
     const s = await login(); expect(s.token).toBe('t1');

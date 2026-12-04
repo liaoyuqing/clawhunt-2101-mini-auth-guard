@@ -1,5 +1,5 @@
 ﻿### clean-env: npm install --no-audit --no-fund
-up to date in 473ms
+added 280 packages in 9s
 EXIT=0
 
 ### clean-env: npx tsc --noEmit
@@ -9,27 +9,28 @@ EXIT=0
 ### clean-env: npx jest --runInBand
 PASS __tests__/auth.test.ts
   AC1 单飞
-    √ 5 并发 login 只调 wx.login 1 次 (3 ms)
+    √ 5 并发 login 只调 wx.login 1 次 (4 ms)
   AC2 pending 守卫生成
     √ 返回 false、不跳转、文案「认证审核中，请耐心等待」 (2 ms)
   AC3 unverified 跳转与文案
-    √ 确认后跳转，redirect 解码严格相等，文案「该功能仅对认证会员开放」
+    √ 确认后跳转，redirect 解码严格相等，文案「该功能仅对认证会员开放」 (6 ms)
     √ 点取消不跳转
     √ 弹窗失败不跳转
     √ 非法 redirect 回落首页 (1 ms)
   AC4 重试 3s/10s
     √ 失败后 3s、再 10s 各重试一次 (2 ms)
   AC5/A/B/C relogin 与过期令牌
-    √ 401 后 relogin 拿到新令牌
-    √ 并发 relogin 只登录一次 (1 ms)
-    √ 令牌已过期时 login() 不返回旧令牌
-    √ 剩余不足 10 分钟时 ensureFresh 等到续期完成返回新令牌 (1 ms)
+    √ 401 后 relogin 拿到新令牌 (1 ms)
+    √ 并发 relogin 只登录一次
+    √ 首个登录完成后同宏任务内再登录 wx.login 仍 1 次（窗口已关闭） (11 ms)
+    √ 令牌已过期时 login() 不返回旧令牌 (1 ms)
+    √ 剩余不足 10 分钟时 ensureFresh 等到续期完成返回新令牌
   AC6/D refreshAuthState 重新拉取
     √ 服务端 pending→verified 后订阅者收到 verified
 
 Test Suites: 1 passed, 1 total
-Tests:       12 passed, 12 total
+Tests:       13 passed, 13 total
 Snapshots:   0 total
-Time:        0.745 s, estimated 2 s
+Time:        2.277 s
 Ran all test suites.
 EXIT=0
